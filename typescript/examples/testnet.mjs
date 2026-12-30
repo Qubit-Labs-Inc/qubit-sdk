@@ -19,12 +19,7 @@ try {
   if (!(e instanceof QubitHttpError && e.status === 404 && status.protocolVersion < 7)) throw e
   console.log("Pool unavailable before v7")
 }
-const block = await client.getBlock(tip.height).catch(async error => {
-  const endpoint = process.argv[2] ?? "https://qbt-api.vickypulsican.com"
-  const data = await (await fetch(endpoint + "/v1/blocks/" + tip.height)).json()
-  console.log("Block fields", Object.keys(data), typeof data.timestamp, Array.isArray(data.transactions))
-  throw error
-})
+const block = await client.getBlock(tip.height)
 assert.equal(block.hash, tip.hash)
 assert.equal(block.transactions.length, tip.transactionCount)
 console.log("Full block matches summary")

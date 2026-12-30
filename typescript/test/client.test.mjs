@@ -84,3 +84,8 @@ test("indexer metrics and compact lists preserve the full block contract", async
   const full = client("blocks?limit=20", {blocks:[{...block,signatures:4}]})
   assert.equal((await full.getBlockSummaries())[0].transactionCount, 1)
 })
+
+test("a missing block timestamp stays unknown even if the indexer supplies seen_at", async () => {
+  const result = await client("blocks/9", {...block, timestamp:undefined, seen_at:123}).getBlock(9)
+  assert.equal(result.timestamp, null)
+})

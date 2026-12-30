@@ -40,4 +40,25 @@ console.log(parseQbt("0.000000000000000001")) // 1n
 - HTTP failures raise `QubitHttpError` with a numeric status. The client rejects unsafe numeric integers. Raw JSON amount strings remain strings.
 - Check the chain ID before reusing cached data after a testnet reset.
 
-Tests use simulated responses and run without a node. Signing, key management and transaction submission are outside this phase.
+Tests use simulated responses and run without a node. To check the public testnet, run `node examples/testnet.mjs` from the typescript directory after building. This sends read-only requests to the community indexer. You can pass a different Qubit testnet base URL. A pool 404 is expected before protocol v7.
+
+Use `getBlockSummaries()` for compact indexer pages or node lists. It returns height, hash, signature count and transaction count. Use `getBlock(height)` for the full record. A missing timestamp is returned as null. Indexers may omit `softwareVersion`.
+
+## Offline transfers
+
+Supply the sender's 1952-byte public key and a trusted ML-DSA-65 signer. Check the network ID independently and review the recipient, amount, nonce and fees before approving. Amounts, nonce, fee cap and tip are unsigned bigint values. Include a numeric `assetId` only for an activated asset transfer.
+
+```ts
+import { signTransfer, parseQbt, type TransferSigner } from "@qubit-labs/sdk"
+
+async function buildPayment(publicKey: Uint8Array, recipient: string, chainId: string,
+  nonce: bigint, feeCap: bigint, sign: TransferSigner) {
+  return signTransfer({
+    publicKey, recipient, chainId, nonce, feeCap, tip: 0n, amount: parseQbt("1.25")
+  }, sign)
+}
+```
+
+The callback signs the exact bytes from `transferSigningBytes(tx)` and returns a 3309-byte signature. The SDK checks the signature length only. It does not verify ownership, check spendability, store keys or submit transactions. The returned Uint8Array is the signed transaction without transport framing.
+
+The interoperability workflow compares signing bytes and complete signed transactions with Rust fixtures generated from the pinned Qubit v0.3.0 source. The fixture's public test seed must never hold funds.
