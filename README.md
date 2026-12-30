@@ -86,3 +86,45 @@ async function prepare(wallet: Wallet, chainId: string, recipient: string, feeCa
 3. Call `await waitForConfirmation(client, payment.receipt)` using a client connected to the same node. The SDK scans full finalized blocks from the saved anchor and returns the matching hash, height and block hash. Defaults are 30 polls, 2000 ms between polls and at most 100 blocks. Pass `{ polls, intervalMs, maxBlocks, signal }` to adjust. Cancellation is checked between requests.
 
 The node validates signatures and balances. A `QubitRejectedError` carries an explicit node refusal. A lost reply leaves the outcome unknown. Check the saved receipt before considering a retry. A polling limit, missing history or network error cannot establish failure. The SDK never resubmits automatically. Use a trusted node because the SDK does not verify consensus proofs.
+
+## Staking
+
+Use a separate `StakingWallet` with a 1952-byte ML-DSA-65 public key and a
+`signStake(message, review)` callback. The SDK never falls back to the payment
+signer. Before approving, verify the chain ID, sender, nonce, fees and action.
+The bond key must be the **public** ML-KEM-768 key of the intended validator.
+
+```ts
+import { QubitClient } from "@qubit-labs/sdk"
+import { prepareStake, type StakingWallet } from "@qubit-labs/sdk/node"
+
+async function prepareBond(wallet: StakingWallet, chainId: string,
+  kemKey: Uint8Array, amount: bigint, feeCap: bigint) {
+  const client = new QubitClient()
+  return prepareStake(client, wallet, {
+    chainId, feeCap, tip: 0n,
+    action: { kind: "bond", kemKey, amount }
+  })
+}
+```
+
+| Action | Inputs | Effect |
+| --- | --- | --- |
+| `bond` | Positive amount in quarks and 1184-byte public KEM key | Bond or increase stake. Check the current minimum for a new validator. |
+| `unbond` | Positive amount in quarks | Begin a delayed withdrawal. A finalized request does not make the funds immediately spendable. |
+| `unjail` | No additional inputs | Request reinstatement when eligible. |
+
+All three use protocol v2 or later and the same saved receipt, explicit
+submission and confirmation steps as transfers. The node decides eligibility.
+Use `getValidators()` to inspect status, bonded stake and pending withdrawals.
+Offline wallets can use `stakeSigningBytes` and `signStake` from the base package.
+
+## Isolated lifecycle tests
+
+The [devnet workflow](.github/workflows/devnet.yml) builds the pinned Rust node
+and starts four validators on loopback with temporary data directories. It
+uses public dev genesis funds and an ephemeral wallet. Never reuse these keys.
+The test checks rejection, funding, return payment, receipt recovery, account
+balances, fees, nonces, pending stake and a partial unbond. It stops before
+epoch activation or withdrawal release. The [Rust fixtures](.github/workflows/interop.yml)
+also check signed unjail bytes without inducing a validator outage.
