@@ -1,10 +1,25 @@
-import { QubitClient } from "@qubit-labs/sdk"
-const base = "https://qbt-api.vickypulsican.com"
-const client = new QubitClient(base, {fetch: async (url, options) => {
-  const res = await fetch(url, {...options, redirect:"error"})
-  console.log(url, res.status, JSON.stringify((await res.clone().text()).slice(0,850)))
-  return res
-}})
-for (const read of [()=>client.getStatus(),()=>client.getBlocks({limit:1}),()=>client.getValidators(),()=>client.getAccount("0".repeat(64)),()=>client.getUpgrades(),()=>client.getPool()]) {
-  try { await read() } catch(e) { console.error(e.message, e.cause?.code); process.exitCode=1 }
+import assert from "node:assert/strict"
+import { QubitClient, QubitHttpError } from "@qubit-labs/sdk"
+
+const client = new QubitClient(process.argv[2] ?? "https://qbt-api.vickypulsican.com")
+const status = await client.getStatus()
+assert.equal(status.chainId, "af0b09beebb1567bc33bc6880b0dbb0f8a5950c063e7303d51e68ddda08d2fdc")
+const [tip] = await client.getBlockSummaries({limit: 1, before: status.height + 1})
+assert.equal(tip.height, status.height)
+assert.equal(tip.hash, status.blockHash)
+const validators = await client.getValidators()
+assert.ok(validators.some(v => v.status === "active"))
+await client.getAccount(validators[0].address)
+await client.getUpgrades()
+console.log("Verified height", tip.height, "validators", validators.length, "protocol", status.protocolVersion)
+try {
+  await client.getPool()
+  console.log("Pool available")
+} catch (e) {
+  if (!(e instanceof QubitHttpError && e.status === 404 && status.protocolVersion < 7)) throw e
+  console.log("Pool unavailable before v7")
 }
+const block = await client.getBlock(tip.height)
+assert.equal(block.hash, tip.hash)
+assert.equal(block.transactions.length, tip.transactionCount)
+console.log("Full block matches summary")

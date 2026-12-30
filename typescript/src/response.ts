@@ -28,7 +28,7 @@ function amount(value: unknown) {
 export function status(r: Row) {
   return {
     chainId: text(r.chain_id), height: uint(r.height), blockHash: text(r.block_hash),
-    softwareVersion: text(r.software_version), protocolVersion: uint(r.protocol_version),
+    softwareVersion: r.software_version === undefined ? undefined : text(r.software_version), protocolVersion: uint(r.protocol_version),
     oldestBlock: r.oldest_block === null ? null : uint(r.oldest_block),
     epochBlocks: uint(r.epoch_blocks), nextEpochHeight: uint(r.next_epoch_height),
     baseFee: amount(r.base_fee), minBond: r.min_bond === null ? null : amount(r.min_bond),
@@ -86,4 +86,10 @@ export function upgrades(r: Row) {
     upgradeRequired: typeof r.upgrade_required === "boolean" ? r.upgrade_required : invalid(),
     proposals: list(r.proposals, row), raw: r
   }
+}
+
+export function summary(value: unknown) {
+  const r = row(value)
+  const transactionCount = Array.isArray(r.transactions) ? r.transactions.length : uint(r.txs)
+  return { height: uint(r.height), hash: text(r.hash), signatures: uint(r.signatures), transactionCount }
 }
