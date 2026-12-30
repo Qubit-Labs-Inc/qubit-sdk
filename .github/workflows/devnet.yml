@@ -1,0 +1,33 @@
+name: Isolated devnet
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: Qubit-Labs-Inc/qubit-chain
+          ref: 912903545e6db8283a9473f334b84e7b4f1ae34b
+          path: chain
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Build the pinned Rust node and disposable signer
+        run: |
+          mkdir -p chain/crates/qubit-core/examples
+          cp typescript/test/devnet/signer.rs chain/crates/qubit-core/examples/sdk_signer.rs
+          cargo build --locked --manifest-path chain/Cargo.toml -p qubit-core --example sdk_signer
+          cargo build --locked --manifest-path chain/Cargo.toml -p qubit-node --bin qubit-node
+      - name: Run four loopback validators
+        working-directory: typescript
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          bash test/devnet/run.sh ../chain/target/debug
