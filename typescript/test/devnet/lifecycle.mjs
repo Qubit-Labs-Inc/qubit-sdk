@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 import { QubitClient } from "@qubit-labs/sdk"
-import { prepareTransfer, walletAddress, waitForConfirmation, QubitRejectedError } from "@qubit-labs/sdk/node"
+import { prepareStake, prepareTransfer, walletAddress, waitForConfirmation, QubitRejectedError } from "@qubit-labs/sdk/node"
 
 const client = new QubitClient("http://127.0.0.1:22400", {timeoutMs:3000})
 const rpc = {port:20400}
@@ -54,3 +54,20 @@ assert.equal((await account(user)).nonce, 1)
 assert.equal((await account(user)).balance, payment.amount - 100n - status.baseFee)
 assert.equal((await account(source)).balance, after.balance + 100n)
 console.log("Verified rejection, funding, receipt recovery, fees, balances and nonces")
+
+const stakingWallet = { publicKey:user.publicKey, signStake:user.sign }
+async function stake(action) {
+  await confirm(await prepareStake(client, stakingWallet, {...options, action}))
+  return (await client.getValidators()).find(v => v.address === user.address)
+}
+
+const bond = await stake({kind:"bond", kemKey:user.kemKey, amount:100000n})
+assert.equal(bond.status, "pending")
+assert.equal(bond.bonded, 100000n)
+const unbond = await stake({kind:"unbond", amount:20000n})
+assert.equal(unbond.bonded, 80000n)
+assert.equal(unbond.unbonding, 20000n)
+const final = await account(user)
+assert.equal(final.nonce, 3)
+assert.equal(final.balance, payment.amount - 100n - 100000n - 3n * status.baseFee)
+console.log("Verified pending bond, partial unbond and delayed withdrawal")

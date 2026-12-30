@@ -12,6 +12,9 @@ fn main() {
     for body in [
         TxBody::Transfer { recipient, value },
         TxBody::AssetTransfer { asset_id: 257, recipient, value },
+        TxBody::Bond { kem_key: [7; 1184], amount: value },
+        TxBody::BeginUnbond { amount: value },
+        TxBody::Unjail,
     ] {
         let tx = Transaction {
             sender: key.public.0,

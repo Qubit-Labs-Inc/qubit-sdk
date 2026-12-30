@@ -45,7 +45,7 @@ export interface RpcOptions {
   timeoutMs?: number
 }
 
-export async function submitLocal(wire: Uint8Array, chainId: string, asset: boolean,
+export async function submitLocal(wire: Uint8Array, chainId: string, version: number,
   feeCap: bigint, { port = 10400, timeoutMs = 10000 }: RpcOptions = {}) {
   if (!Number.isInteger(port) || port < 1 || port > 65535 ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)
@@ -55,7 +55,7 @@ export async function submitLocal(wire: Uint8Array, chainId: string, asset: bool
   const info = await request(port, Buffer.from([12]), timeoutMs)
   if (info.length !== 69 || info[0] !== 12) throw new Error("Invalid chain info")
   if (info.toString("hex", 1, 33) !== chainId) throw new Error("RPC chain mismatch")
-  if (asset && info.readUInt32LE(33) < 6) throw new Error("Asset transfers require v6")
+  if (info.readUInt32LE(33) < version) throw new Error("RPC requires protocol v" + version)
   const fee = info.readBigUInt64LE(53) + (info.readBigUInt64LE(61) << 64n)
   if (fee > feeCap) throw new Error("Base fee exceeds approved cap")
 
