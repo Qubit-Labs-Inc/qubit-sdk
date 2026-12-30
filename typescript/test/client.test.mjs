@@ -72,3 +72,20 @@ test("node errors preserve status and reason", async () => {
     e => e instanceof QubitHttpError && e.status === 404 && e.message === "inactive")
   await assert.rejects(client("validators", {}).getValidators(), TypeError)
 })
+
+test("indexer metrics and compact lists preserve the full block contract", async () => {
+  const data = {chain_id:"aa", height:9, block_hash:"aa", protocol_version:3, oldest_block:1,
+    epoch_blocks:1000, next_epoch_height:1000, base_fee:"1", min_bond:null, total_supply:null, avg_block_s:5.42}
+  assert.equal((await client("status", data).getStatus()).softwareVersion, undefined)
+  await assert.rejects(client("status", {...data, height:1.1}).getStatus(), TypeError)
+  const c = client("blocks?limit=20", {blocks:[{height:9,hash:"aa",txs:2,signatures:4}]})
+  assert.equal((await c.getBlockSummaries())[0].transactionCount, 2)
+  await assert.rejects(c.getBlocks(), TypeError)
+  const full = client("blocks?limit=20", {blocks:[{...block,signatures:4}]})
+  assert.equal((await full.getBlockSummaries())[0].transactionCount, 1)
+})
+
+test("a missing block timestamp stays unknown even if the indexer supplies seen_at", async () => {
+  const result = await client("blocks/9", {...block, timestamp:undefined, seen_at:123}).getBlock(9)
+  assert.equal(result.timestamp, null)
+})

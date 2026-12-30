@@ -45,7 +45,7 @@ export class QubitClient {
     }
     return decode.row(JSON.parse(body, (_, value) => {
       // Reject lossy JSON integers even inside untyped transaction extensions.
-      if (typeof value === "number" && !Number.isSafeInteger(value)) throw new RangeError("Unsafe JSON number")
+      if (typeof value === "number" && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw new RangeError("Unsafe JSON number")
       return value
     }))
   }
@@ -71,13 +71,24 @@ export class QubitClient {
     return block
   }
 
-  async getBlocks({ limit = 20, before }: { limit?: number, before?: number } = {}) {
+  async getBlocks(page: BlockPage = {}) {
+    return decode.list(await this.page(page), decode.block)
+  }
+
+  async getBlockSummaries(page: BlockPage = {}) {
+    return decode.list(await this.page(page), decode.summary)
+  }
+
+  private async page({ limit = 20, before }: BlockPage) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new RangeError("Invalid limit")
     let path = "blocks?limit=" + limit
     if (before !== undefined) {
       if (!Number.isSafeInteger(before) || before < 1) throw new RangeError("Invalid cursor")
       path += "&before=" + before
     }
-    return decode.list((await this.get(path)).blocks, decode.block)
+    return (await this.get(path)).blocks
   }
 }
+
+export interface BlockPage { limit?: number, before?: number }
+export * from "./transfer.js"
