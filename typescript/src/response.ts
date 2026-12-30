@@ -66,7 +66,7 @@ export function block(value: unknown) {
   const r = row(value)
   return {
     height: uint(r.height), hash: text(r.hash), parentHash: text(r.parent_hash),
-    timestamp: r.timestamp === null ? null : uint(r.timestamp),
+    timestamp: r.timestamp == null ? null : uint(r.timestamp),
     proposer: r.proposer === null ? null : text(r.proposer),
     transactions: list(r.transactions, item => {
       const tx = row(item)

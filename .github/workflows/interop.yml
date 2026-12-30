@@ -1,0 +1,32 @@
+name: Rust interoperability
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  transfers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: Qubit-Labs-Inc/qubit-chain
+          ref: 912903545e6db8283a9473f334b84e7b4f1ae34b
+          path: chain
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Generate signed fixtures with qubit-core
+        run: |
+          mkdir -p chain/crates/qubit-core/examples
+          cp typescript/test/interop/fixture.rs chain/crates/qubit-core/examples/sdk_fixture.rs
+          cargo run --locked --manifest-path chain/Cargo.toml -p qubit-core --example sdk_fixture > "$RUNNER_TEMP/fixture.bin"
+      - name: Compare signing payload and signed wire bytes
+        working-directory: typescript
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          node test/interop/check.mjs "$RUNNER_TEMP/fixture.bin"

@@ -91,3 +91,4 @@ export class QubitClient {
 }
 
 export interface BlockPage { limit?: number, before?: number }
+export * from "./transfer.js"
