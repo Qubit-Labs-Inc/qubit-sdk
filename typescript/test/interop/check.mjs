@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
-import { signTransfer } from "@qubit-labs/sdk"
+import { signStake, signTransfer } from "@qubit-labs/sdk"
 
 import { walletAddress, prepareTransfer } from "@qubit-labs/sdk/node"
 
@@ -43,5 +44,27 @@ for (const assetId of [undefined, 257]) {
     assert.equal(prepared.receipt.hash, hash)
   }
 }
+const amount = (1n << 100n) + 31n
+for (const [length, action] of [
+  [3193, {kind:"bond", kemKey:new Uint8Array(1184).fill(7), amount}],
+  [2009, {kind:"unbond", amount}],
+  [1993, {kind:"unjail"}]
+]) {
+  const message = take(43 + length)
+  const wire = take(length + 3309)
+  const sender = take(32)
+  const hash = take(32)
+  const publicKey = wire.slice(0, 1952)
+  assert.equal(walletAddress(publicKey), Buffer.from(sender).toString("hex"))
+  const signed = await signStake({
+    publicKey, chainId:"11".repeat(32), action, nonce:12n,
+    feeCap:(1n << 80n) + 7n, tip:9n
+  }, bytes => {
+    assert.deepEqual(bytes, message)
+    return wire.slice(length)
+  })
+  assert.deepEqual(signed, wire)
+  assert.deepEqual(new Uint8Array(createHash("sha3-256").update(signed).digest()), hash)
+}
 assert.equal(offset, fixture.length)
-console.log("Native and asset transfer encoding matches Rust")
+console.log("Transfer and staking encodings match Rust")
