@@ -1,7 +1,7 @@
 # Qubit SDK
 
 Developer libraries for the [Qubit blockchain](https://github.com/Qubit-Labs-Inc/qubit-chain).
-Phase 1 provides a read-only TypeScript client for the [node JSON API](https://github.com/Qubit-Labs-Inc/qubit-chain/blob/main/docs/API.md).
+The SDK includes a read-only TypeScript client for the [node JSON API](https://github.com/Qubit-Labs-Inc/qubit-chain/blob/main/docs/API.md).
 It ships ESM JavaScript and TypeScript declarations with no runtime dependencies.
 
 ## Try it locally
@@ -59,6 +59,30 @@ async function buildPayment(publicKey: Uint8Array, recipient: string, chainId: s
 }
 ```
 
-The callback signs the exact bytes from `transferSigningBytes(tx)` and returns a 3309-byte signature. The SDK checks the signature length only. It does not verify ownership, check spendability, store keys or submit transactions. The returned Uint8Array is the signed transaction without transport framing.
+The callback signs the exact bytes from `transferSigningBytes(tx)` and returns a 3309-byte signature. The SDK checks the signature length only. This offline function does not verify ownership, check spendability, store keys or submit transactions. The returned Uint8Array is the signed transaction without transport framing.
 
 The interoperability workflow compares signing bytes and complete signed transactions with Rust fixtures generated from the pinned Qubit v0.3.0 source. The fixture's public test seed must never hold funds.
+
+## Node.js wallet and submission
+
+Import `@qubit-labs/sdk/node` in a Node.js process beside a trusted Qubit node. The browser entry point has no TCP or Node.js imports. The caller supplies an unlocked wallet adapter, never a seed. The website's faucet claim alone cannot sign transfers.
+
+```ts
+import { QubitClient, parseQbt } from "@qubit-labs/sdk"
+import { prepareTransfer, waitForConfirmation, type Wallet } from "@qubit-labs/sdk/node"
+
+async function prepare(wallet: Wallet, chainId: string, recipient: string, feeCap: bigint) {
+  const client = new QubitClient()
+  const payment = await prepareTransfer(client, wallet, {
+    chainId, recipient, amount: parseQbt("1"), tip: 0n, feeCap
+  })
+  // Save payment.receipt before submission so a lost reply is recoverable.
+  return payment
+}
+```
+
+1. Pin the expected chain ID independently. Pass a 1952-byte public key and a `sign(message, review)` method. The wallet must review the sender, recipient, amount, optional asset ID, fees, nonce and chain before signing the supplied bytes with ML-DSA-65. Prepare one payment per account at a time. The SDK reads the current nonce and does not reserve it.
+2. Persist the JSON-safe `payment.receipt`. When ready, call `await payment.submit()`. The SDK checks chain ID, asset activation and base fee using the local binary RPC at 127.0.0.1:10400. Override the port or per-request timeout with `{ port, timeoutMs }`. The default timeout is ten seconds. Acknowledgement means the node accepted or already knew the transaction.
+3. Call `await waitForConfirmation(client, payment.receipt)` using a client connected to the same node. The SDK scans full finalized blocks from the saved anchor and returns the matching hash, height and block hash. Defaults are 30 polls, 2000 ms between polls and at most 100 blocks. Pass `{ polls, intervalMs, maxBlocks, signal }` to adjust. Cancellation is checked between requests.
+
+The node validates signatures and balances. A `QubitRejectedError` carries an explicit node refusal. A lost reply leaves the outcome unknown. Check the saved receipt before considering a retry. A polling limit, missing history or network error cannot establish failure. The SDK never resubmits automatically. Use a trusted node because the SDK does not verify consensus proofs.

@@ -15,7 +15,7 @@ fn main() {
     ] {
         let tx = Transaction {
             sender: key.public.0,
-            nonce: u64::MAX - 3,
+            nonce: if matches!(&body, TxBody::Transfer { .. }) { u64::MAX - 3 } else { 12 },
             fee_cap: (1u128 << 80) + 7,
             tip: 9,
             body,
@@ -27,5 +27,7 @@ fn main() {
         signed.encode(&mut wire);
         out.write_all(&message).unwrap();
         out.write_all(&wire).unwrap();
+        out.write_all(Address::from_public_key(&key.public.0).as_bytes()).unwrap();
+        out.write_all(&signed.hash()).unwrap();
     }
 }
